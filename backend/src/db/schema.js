@@ -1,11 +1,11 @@
-import { mysqlTable, serial, varchar, int, timestamp, uniqueIndex } from 'drizzle-orm/mysql-core';
+import { mysqlTable, serial, varchar, int, bigint, timestamp, uniqueIndex } from 'drizzle-orm/mysql-core';
 
 export const users = mysqlTable('users', {
   id: serial('id').primaryKey(),
   name: varchar('name', { length: 120 }).notNull(),
   email: varchar('email', { length: 255 }).notNull().unique(),
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
-  role: varchar('role', { length: 32 }).notNull().default('visitor'),
+  role: varchar('role', { length: 32 }).notNull().default('visitor'), // 'visitor' | 'admin'
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -17,17 +17,19 @@ export const lessons = mysqlTable('lessons', {
   startTime: timestamp('start_time').notNull(),
   endTime: timestamp('end_time').notNull(),
   capacity: int('capacity').notNull(),
-  createdBy: int('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdBy: bigint('created_by', { mode: 'number', unsigned: true }).references(() => users.id, {
+    onDelete: 'set null',
+  }),
 });
 
 export const registrations = mysqlTable(
   'registrations',
   {
     id: serial('id').primaryKey(),
-    userId: int('user_id')
+    userId: bigint('user_id', { mode: 'number', unsigned: true })
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    lessonId: int('lesson_id')
+    lessonId: bigint('lesson_id', { mode: 'number', unsigned: true })
       .notNull()
       .references(() => lessons.id, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at').defaultNow().notNull(),
