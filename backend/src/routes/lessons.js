@@ -1,36 +1,29 @@
-// server/routes/lessons.js
 import { Router } from 'express';
-import { and, asc, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, lt } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { lessons, registrations } from '../db/schema.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
-// Összes óra + foglalt helyek száma + aktuális felhasználó jelentkezése
+// Összes óra + szabad helyek + aktuális látogató jelentkezése
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const rows = await db
-      .select({
-        id: lessons.id,
-        subject: lessons.subject,
-        teacher: lessons.teacher,
-        room: lessons.room,
-        startTime: lessons.startTime,
-        endTime: lessons.endTime,
-        capacity: lessons.capacity,
-        bookedCount: sql`count(${registrations.id})::int`,
-        isRegistered: sql`bool_or(${registrations.userId} = ${req.user.id})`,
-      })
-      .from(lessons)
-      .leftJoin(registrations, eq(lessons.id, registrations.lessonId))
-      .groupBy(lessons.id)
-      .orderBy(asc(lessons.startTime));
+    const allLessons = await db.select().from(lessons).orderBy(asc(lessons.startTime));
+    const allRegs = await db.select().from(registrations);
 
-    const formatted = rows.map((r) => ({
-      ...r,
-      freeSpots: Math.max(0, r.capacity - r.bookedCount),
-    }));
+    const formatted = allLessons.map((lesson) => {
+      const lessonRegs = allRegs.filter((r) => r.lessonId === lesson.id);
+      const bookedCount = lessonRegs.length;
+      const isRegistered = lessonRegs.some((r) => r.userId === req.user.id);
+
+      return {
+        ...lesson,
+        bookedCount,
+        isRegistered,
+        freeSpots: Math.max(0, lesson.capacity - bookedCount),
+      };
+    });
 
     return res.json(formatted);
   } catch (err) {
@@ -74,7 +67,7 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
       });
     }
 
-    const [created] = await db
+    const [inserted] = await db
       .insert(lessons)
       .values({
         subject: subject.trim(),
@@ -85,8 +78,9 @@ router.post('/', requireAuth, requireAdmin, async (req, res) => {
         capacity: cap,
         createdBy: req.user.id,
       })
-      .returning();
+      .$returningId();
 
+    const [created] = await db.select().from(lessons).where(eq(lessons.id, inserted.id));
     return res.status(201).json(created);
   } catch (err) {
     console.error(err);
@@ -102,11 +96,12 @@ router.delete('/:id', requireAuth, requireAdmin, async (req, res) => {
       return res.status(400).json({ message: 'Érvénytelen óra azonosító.' });
     }
 
-    const [deleted] = await db.delete(lessons).where(eq(lessons.id, lessonId)).returning();
-    if (!deleted) {
+    const existing = await db.select().from(lessons).where(eq(lessons.id, lessonId));
+    if (existing.length === 0) {
       return res.status(404).json({ message: 'A megadott óra nem található.' });
     }
 
+    await db.delete(lessons).where(eq(lessons.id, lessonId));
     return res.json({ message: 'Az óra és a hozzá tartozó jelentkezések törölve lettek.' });
   } catch (err) {
     console.error(err);

@@ -1,20 +1,21 @@
-import express from 'express';
-import cors from 'cors';
-import 'dotenv/config';
+import mysql from 'mysql2/promise';
+import { drizzle } from 'drizzle-orm/mysql2';
+import * as schema from './schema.js';
 
-import authRoutes from './routes/auth.js';
-import lessonRoutes from './routes/lessons.js';
-import registrationRoutes from './routes/registrations.js';
+const projectName = process.env.PROJECT_NAME || 'fullstack';
+const defaultHost =
+  process.env.NODE_ENV === 'production' ? `${projectName}-mysql` : 'localhost';
 
-const app = express();
-app.use(cors());
-app.use(express.json());
+const dbHost = process.env.DB_HOST || defaultHost;
+const dbPort = Number(process.env.DB_PORT || 3306);
+const dbUser = process.env.DB_USER || 'root';
+const dbPass = process.env.DB_PASSWORD || 'password';
+const dbName = process.env.DB_NAME || 'express_drizzle_db';
 
-app.use('/api/auth', authRoutes);
-app.use('/api/lessons', lessonRoutes);
-app.use('/api/registrations', registrationRoutes);
+const dbUrl =
+  process.env.DATABASE_URL ||
+  `mysql://${dbUser}:${dbPass}@${dbHost}:${dbPort}/${dbName}`;
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`Szerver fut a http://localhost:${PORT} címen`);
-});
+const pool = mysql.createPool({ uri: dbUrl });
+
+export const db = drizzle(pool, { schema, mode: 'default' });

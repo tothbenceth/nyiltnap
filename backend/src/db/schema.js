@@ -1,34 +1,33 @@
-// server/db/schema.js (PostgreSQL vagy SQLite stílusban a sablon driveréhez igazítva)
-import { pgTable, serial, text, integer, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { mysqlTable, serial, varchar, int, timestamp, uniqueIndex } from 'drizzle-orm/mysql-core';
 
-export const users = pgTable('users', {
+export const users = mysqlTable('users', {
   id: serial('id').primaryKey(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  passwordHash: text('password_hash').notNull(),
-  role: text('role').notNull().default('visitor'), // 'visitor' | 'admin'
+  name: varchar('name', { length: 120 }).notNull(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  passwordHash: varchar('password_hash', { length: 255 }).notNull(),
+  role: varchar('role', { length: 32 }).notNull().default('visitor'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
-export const lessons = pgTable('lessons', {
+export const lessons = mysqlTable('lessons', {
   id: serial('id').primaryKey(),
-  subject: text('subject').notNull(),
-  teacher: text('teacher').notNull(),
-  room: text('room').notNull(),
+  subject: varchar('subject', { length: 160 }).notNull(),
+  teacher: varchar('teacher', { length: 120 }).notNull(),
+  room: varchar('room', { length: 80 }).notNull(),
   startTime: timestamp('start_time').notNull(),
   endTime: timestamp('end_time').notNull(),
-  capacity: integer('capacity').notNull(),
-  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  capacity: int('capacity').notNull(),
+  createdBy: int('created_by').references(() => users.id, { onDelete: 'set null' }),
 });
 
-export const registrations = pgTable(
+export const registrations = mysqlTable(
   'registrations',
   {
     id: serial('id').primaryKey(),
-    userId: integer('user_id')
+    userId: int('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    lessonId: integer('lesson_id')
+    lessonId: int('lesson_id')
       .notNull()
       .references(() => lessons.id, { onDelete: 'cascade' }),
     createdAt: timestamp('created_at').defaultNow().notNull(),

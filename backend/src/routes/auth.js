@@ -1,4 +1,3 @@
-// server/routes/auth.js
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -23,7 +22,7 @@ router.post('/register', async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
-    const [created] = await db
+    const [inserted] = await db
       .insert(users)
       .values({
         name: (name || normalizedEmail.split('@')[0]).trim(),
@@ -31,10 +30,17 @@ router.post('/register', async (req, res) => {
         passwordHash,
         role: 'visitor',
       })
-      .returning({ id: users.id, name: users.name, email: users.email, role: users.role });
+      .$returningId();
 
-    const token = jwt.sign(created, JWT_SECRET, { expiresIn: '7d' });
-    return res.status(201).json({ token, user: created });
+    const safeUser = {
+      id: inserted.id,
+      name: (name || normalizedEmail.split('@')[0]).trim(),
+      email: normalizedEmail,
+      role: 'visitor',
+    };
+
+    const token = jwt.sign(safeUser, JWT_SECRET, { expiresIn: '7d' });
+    return res.status(201).json({ token, user: safeUser });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'Hiba történt a regisztráció során.' });

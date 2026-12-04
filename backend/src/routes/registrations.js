@@ -1,6 +1,5 @@
-// server/routes/registrations.js
 import { Router } from 'express';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { lessons, registrations } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -54,21 +53,24 @@ router.post('/:lessonId', requireAuth, async (req, res) => {
       return res.status(409).json({ message: 'Erre az órára már jelentkeztél.' });
     }
 
-    const [{ count }] = await db
-      .select({ count: sql`count(*)::int` })
+    const existingRegs = await db
+      .select()
       .from(registrations)
       .where(eq(registrations.lessonId, lessonId));
 
-    if (count >= lesson.capacity) {
+    if (existingRegs.length >= lesson.capacity) {
       return res.status(409).json({ message: 'Ez az óra már betelt, nincs szabad hely.' });
     }
 
-    const [created] = await db
+    const [inserted] = await db
       .insert(registrations)
       .values({ userId: req.user.id, lessonId })
-      .returning();
+      .$returningId();
 
-    return res.status(201).json({ message: 'Sikeres jelentkezés!', registration: created });
+    return res.status(201).json({
+      message: 'Sikeres jelentkezés!',
+      registration: { id: inserted.id, userId: req.user.id, lessonId },
+    });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: 'Hiba történt a jelentkezés során.' });
@@ -79,14 +81,18 @@ router.post('/:lessonId', requireAuth, async (req, res) => {
 router.delete('/:lessonId', requireAuth, async (req, res) => {
   try {
     const lessonId = Number(req.params.lessonId);
-    const [deleted] = await db
-      .delete(registrations)
-      .where(and(eq(registrations.userId, req.user.id), eq(registrations.lessonId, lessonId)))
-      .returning();
+    const existing = await db
+      .select()
+      .from(registrations)
+      .where(and(eq(registrations.userId, req.user.id), eq(registrations.lessonId, lessonId)));
 
-    if (!deleted) {
+    if (existing.length === 0) {
       return res.status(404).json({ message: 'Nem található aktív jelentkezés erre az órára.' });
     }
+
+    await db
+      .delete(registrations)
+      .where(and(eq(registrations.userId, req.user.id), eq(registrations.lessonId, lessonId)));
 
     return res.json({ message: 'Jelentkezés visszamondva, a hely felszabadult.' });
   } catch (err) {
